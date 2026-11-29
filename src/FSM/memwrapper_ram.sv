@@ -1,4 +1,4 @@
-module imem_ram #(
+module memwrapper_ram #(
     parameter int ADDR_WIDTH = 8,
     parameter int DATA_WIDTH = 16,
     parameter int DEPTH      = 256
@@ -103,7 +103,7 @@ module imem_ram #(
         end
     end
 
-    RM_IHPSG13_1P_256x16_c2_bm_bist i_sram (
+    RM_IHPSG13_1P_256x16_c2_bm_bist u_sram (
         .A_CLK       (clk),
         .A_MEN       (sram_ren | sram_wen),
         .A_WEN       (sram_wen),

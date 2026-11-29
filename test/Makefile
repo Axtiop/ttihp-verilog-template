@@ -17,7 +17,7 @@ PROJECT_SOURCES = \
 	./HSPIO/SRAM_HSPIO.sv \
 	./HSPIO/HSPIO.sv \
 	./HSPIO/CONTROL_HSPIO.sv \
-    ./FSM/imem_ram.sv \
+    ./FSM/memwrapper_ram.sv \
 	./error_injection.sv \
 	./debug_interface.sv \
 	./top_wrapper.sv \

@@ -132,6 +132,16 @@ logic [7:0]  imem_rd_addr;
 
 logic [15:0] imem_rdata;
 
+logic        dmem_wr_en;
+logic        dmem_wr_byte_en;
+logic [7:0]  dmem_wr_addr;
+logic [7:0]  dmem_wr_data;
+
+logic        dmem_rd_en;
+logic [7:0]  dmem_rd_addr;
+
+logic [15:0] dmem_rdata;
+
 
 // ------------------------------------------------------------
 // IMEM write interface
@@ -141,6 +151,11 @@ assign imem_wr_en      = !boot_finished && data_valid && imem_load;
 assign imem_wr_byte_en = word_count[0];
 assign imem_wr_addr    = word_count[8:1];
 assign imem_wr_data    = data_out;
+
+assign dmem_wr_en      = !boot_finished && data_valid && !imem_load && dmem_load;
+assign dmem_wr_byte_en = word_count[0];
+assign dmem_wr_addr    = word_count[8:1];
+assign dmem_wr_data    = data_out;
 
 
 // -----------------------------------------------------------
@@ -171,7 +186,7 @@ assign instruction = imem_rdata;
 // IMEM
 // ------------------------------------------------------------
 
-imem_ram #(
+memwrapper_ram #(
     .ADDR_WIDTH(8),
     .DATA_WIDTH(16),
     .DEPTH(256)
@@ -196,21 +211,74 @@ imem_ram #(
 // DMEM
 // ------------------------------------------------------------
 
+
+memwrapper_ram #(
+    .ADDR_WIDTH(8),
+    .DATA_WIDTH(16),
+    .DEPTH(256)
+) u_dmem (
+    .clk        (clk),
+    .rst_ni     (rst_ni),
+
+    // Write
+    .wr_en      (dmem_wr_en),
+    .wr_byte_en (dmem_wr_byte_en),
+    .wr_addr    (dmem_wr_addr),
+    .wr_data    (dmem_wr_data),
+
+    // Read
+    .rd_en      (dmem_rd_en),
+    .rd_addr    (dmem_rd_addr),
+    .rd_data    (dmem_rdata)
+);
+
+// ------------------------------------------------------------
+// MOV slice loader: reads dmem_ram 16 bits at a time into dmem[127:0]
+// ------------------------------------------------------------
+logic [2:0] rd_cnt;        // next word index to request (after the first)
+logic [4:0] mov_slice_q;   // latched slice address
+logic       mov_issue;     // still issuing reads
+logic       rd_vld;        // dmem_rdata valid this cycle (1-cycle RAM latency)
+logic [2:0] rd_idx_d;      // word index of the data arriving
+
+wire mov_busy  = mov_issue || rd_vld;
+wire mov_start = !mov_busy && (opcode == OP_MOV);
+
+// RAM read port, driven only by this loader
+assign dmem_rd_en   = mov_start || mov_issue;
+assign dmem_rd_addr = mov_start ? {mov_slice,   3'd0}
+                                : {mov_slice_q, rd_cnt};
+
 always_ff @(posedge clk or negedge rst_ni) begin
     if (!rst_ni) begin
-        
-            dmem <= '0;
-        
+        dmem        <= '0;
+        rd_cnt      <= '0;
+        mov_slice_q <= '0;
+        mov_issue   <= 1'b0;
+        rd_vld      <= 1'b0;
+        rd_idx_d    <= '0;
     end
-    else if (!boot_finished && data_valid) begin
+    else if (boot_finished) begin
+        // Match the RAM's one-cycle read latency
+        rd_vld   <= dmem_rd_en;
+        rd_idx_d <= mov_start ? 3'd0 : rd_cnt;
 
-        if (!imem_load && dmem_load) begin
-            dmem[word_count[3:0]*8 +: 8] <= data_out;
+        // Store the word that arrives this cycle
+        if (rd_vld)
+            dmem[16*rd_idx_d +: 16] <= dmem_rdata;
+
+        if (mov_start) begin
+            mov_slice_q <= mov_slice;
+            rd_cnt      <= 3'd1;       // word 0 is read this cycle
+            mov_issue   <= 1'b1;
         end
-
+        else if (mov_issue) begin
+            rd_cnt <= rd_cnt + 3'd1;
+            if (rd_cnt == 3'd7)
+                mov_issue <= 1'b0;
+        end
     end
 end
-
 
     // =========================================================================
     // Instruction decode
@@ -283,8 +351,6 @@ end
     assign mov_slice   = instruction[4:0];
     assign mov_word  = mov_op ? 3'b000 : instruction[7:5];
     
-
-
 
     // =========================================================================
     // MOV source data
