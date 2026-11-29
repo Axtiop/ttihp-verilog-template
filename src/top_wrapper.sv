@@ -48,4 +48,8 @@ module tt_um_example (
         .debug_o (uo_out[5])
     );
 
+  // artwork logo
+  (* keep *)
+  axtiop axtiop();
+
 endmodule

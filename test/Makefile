@@ -20,6 +20,7 @@ PROJECT_SOURCES = \
     ./FSM/memwrapper_ram.sv \
 	./error_injection.sv \
 	./debug_interface.sv \
+	./axtiop.sv \
 	./top_wrapper.sv \
     ./top.sv \
 
