@@ -1,5 +1,4 @@
 module top #(
-    parameter int unsigned NumFSM   = 1,
     parameter int unsigned NumGPIOS = 8
 ) (
     // Clock and reset

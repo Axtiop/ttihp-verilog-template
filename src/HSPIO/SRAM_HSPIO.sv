@@ -10,7 +10,6 @@ module SRAM_HSPIO (
     input  logic [7:0]  wr_data_i,
 
     // Read interface
-    output logic        data_ready_o,
     input  logic        data_read_i,
     input  logic [7:0]  data_addr_i,
     output logic [63:0] data_out1_o,
@@ -99,7 +98,7 @@ end
     state_t state;
 
     logic [7:0]  read_base_addr;
-    logic [63:0] read_buffer;
+    logic [47:0] read_buffer;
 
     // ------------------------------------------------------------
     // SRAM controller and data assembly
@@ -155,14 +154,12 @@ end
         if (!rst_ni) begin
             state             <= IDLE;
             read_base_addr    <= 8'h00;
-            read_buffer       <= 64'h0;
+            read_buffer       <= 48'h0;
             data_out1_o       <= 64'h0;
             data_out2_o       <= 64'h0;
-            data_ready_o      <= 1'b0;
             
 
         end else begin
-            data_ready_o <= 1'b0;
 
             // Writes have priority over reads.
             if (wr_mem_i) begin
@@ -217,7 +214,6 @@ end
                             };
                         end
 
-                        data_ready_o <= 1'b1;
                         state <= DONE;
                     end
 

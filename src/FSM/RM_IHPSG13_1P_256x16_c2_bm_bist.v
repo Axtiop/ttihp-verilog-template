@@ -26,7 +26,7 @@ module RM_IHPSG13_1P_256x16_c2_bm_bist (
     input  wire        A_MEN,
     input  wire        A_WEN,
     input  wire        A_REN,
-    input  wire  [8:0] A_ADDR,
+    input  wire  [7:0] A_ADDR,
     input  wire [15:0] A_DIN,
     input  wire        A_DLY,
     output wire [15:0] A_DOUT,

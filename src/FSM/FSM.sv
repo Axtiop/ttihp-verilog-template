@@ -1,6 +1,5 @@
 module FSM #(
-    parameter int unsigned NumGPIOS = 8,
-    parameter int unsigned IMEM_DEPTH = 256
+    parameter int unsigned NumGPIOS = 8
 ) (
     // Clock and reset
     input  logic clk,
@@ -55,9 +54,6 @@ module FSM #(
     // =========================================================================
     // Types / constants
     // =========================================================================
-
-    localparam int unsigned ADDR_WIDTH = 8;
-    localparam int unsigned DATA_WIDTH = 16;
 
     // -------------------------------------------------------------------------
     // Opcodes
@@ -348,13 +344,11 @@ end
 
     logic       mov_op;
     logic [4:0] mov_dest;
-    logic [4:0] mov_slice;
     logic [2:0] mov_word;
     logic [7:0] isr_shift_on_mov;
 
     assign mov_op      = instruction[13];
     assign mov_dest    = instruction[12:8];
-    assign mov_slice   = instruction[4:0];
     assign mov_word  = mov_op ? 3'b000 : instruction[7:5];
     
 
@@ -404,15 +398,6 @@ end
     localparam logic [4:0] DEST_OSR5  = 5'd5;
     localparam logic [4:0] DEST_OSR6  = 5'd6;
     localparam logic [4:0] DEST_OSR7  = 5'd7;
-
-    localparam logic [4:0] DEST_ISR0  = 5'd8;
-    localparam logic [4:0] DEST_ISR1  = 5'd9;
-    localparam logic [4:0] DEST_ISR2  = 5'd10;
-    localparam logic [4:0] DEST_ISR3  = 5'd11;
-    localparam logic [4:0] DEST_ISR4  = 5'd12;
-    localparam logic [4:0] DEST_ISR5  = 5'd13;
-    localparam logic [4:0] DEST_ISR6  = 5'd14;
-    localparam logic [4:0] DEST_ISR7  = 5'd15;
     
     localparam logic [4:0] DEST_CONF0 = 5'd16;
     localparam logic [4:0] DEST_CONF1 = 5'd17;

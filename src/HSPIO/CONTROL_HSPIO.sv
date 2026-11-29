@@ -28,7 +28,6 @@ module CONTROL_HSPIO (
 );
 
 
-    logic data_ready;
     logic [7:0] data_addr;
     logic data_read;
     logic [63:0] data_in1;
@@ -49,7 +48,6 @@ module CONTROL_HSPIO (
     .wr_data_i  (wr_data_i),
 
     // Read interface
-    .data_ready_o  (data_ready),
     .data_read_i   (data_read),
     .data_addr_i   (data_addr),
     .data_out1_o    (data_in1),
@@ -68,7 +66,6 @@ module CONTROL_HSPIO (
     .data_in2      (data_in2),
     .data_addr     (data_addr),
     .data_read_o   (data_read),
-    .data_ready_i  (data_ready),
     .sram_buffer_sel_o (sram_buffer_sel_o),
 
     // I/O

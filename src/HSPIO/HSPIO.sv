@@ -10,7 +10,6 @@ module HSPIO (
     input  logic [63:0] data_in2,
     output logic [7:0]  data_addr,
     output logic        data_read_o,
-    input  logic        data_ready_i,
     output logic        sram_buffer_sel_o,
 
     // I/O
@@ -40,9 +39,6 @@ module HSPIO (
     logic [63:0] data_in_sync2;
     logic [63:0] data_in_sync2_r;
     logic active_buffer_sel;
-    // Data ready synchronizers
-    logic data_ready_sync1;
-    logic data_ready_sync;
 
     // Addr start synchronizers
     logic [7:0] hspio_add_start_sync1;
@@ -64,9 +60,6 @@ module HSPIO (
             data_in_sync2       <= 64'd0;
             data_in_sync2_r     <= 64'd0;
 
-            data_ready_sync1    <= 1'b0;
-            data_ready_sync     <= 1'b0;
-
             hspio_add_start_sync1 <= 8'h00;
             hspio_add_start_sync  <= 8'h00;
 
@@ -81,10 +74,6 @@ module HSPIO (
 
             data_in_sync2    <= data_in2;
             data_in_sync2_r  <= data_in_sync2;
-
-            // Double synchronizer for data_ready_i
-            data_ready_sync1 <= data_ready_i;
-            data_ready_sync  <= data_ready_sync1;
 
             hspio_add_start_sync1 <= hspio_add_start;
             hspio_add_start_sync  <= hspio_add_start_sync1;
