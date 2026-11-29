@@ -235,28 +235,34 @@ memwrapper_ram #(
 // ------------------------------------------------------------
 // MOV slice loader: reads dmem_ram 16 bits at a time into dmem[127:0]
 // ------------------------------------------------------------
+// ------------------------------------------------------------
+// MOV slice loader: reads dmem_ram 16 bits at a time into dmem[127:0]
+// ------------------------------------------------------------
+logic [4:0] addr_rd_dmem;  // slice address, valid with rd_dmem_req
+logic       rd_dmem_req;   // one-cycle pulse: start a new slice read
+
 logic [2:0] rd_cnt;        // next word index to request (after the first)
-logic [4:0] mov_slice_q;   // latched slice address
+logic [4:0] slice_q;       // latched slice address
 logic       mov_issue;     // still issuing reads
 logic       rd_vld;        // dmem_rdata valid this cycle (1-cycle RAM latency)
 logic [2:0] rd_idx_d;      // word index of the data arriving
 
 wire mov_busy  = mov_issue || rd_vld;
-wire mov_start = !mov_busy && (opcode == OP_MOV);
+wire mov_start = rd_dmem_req && !mov_busy;   // request while busy is ignored
 
 // RAM read port, driven only by this loader
 assign dmem_rd_en   = mov_start || mov_issue;
-assign dmem_rd_addr = mov_start ? {mov_slice,   3'd0}
-                                : {mov_slice_q, rd_cnt};
+assign dmem_rd_addr = mov_start ? {addr_rd_dmem, 3'd0}
+                                : {slice_q,      rd_cnt};
 
 always_ff @(posedge clk or negedge rst_ni) begin
     if (!rst_ni) begin
-        dmem        <= '0;
-        rd_cnt      <= '0;
-        mov_slice_q <= '0;
-        mov_issue   <= 1'b0;
-        rd_vld      <= 1'b0;
-        rd_idx_d    <= '0;
+        dmem      <= '0;
+        rd_cnt    <= '0;
+        slice_q   <= '0;
+        mov_issue <= 1'b0;
+        rd_vld    <= 1'b0;
+        rd_idx_d  <= '0;
     end
     else if (boot_finished) begin
         // Match the RAM's one-cycle read latency
@@ -268,9 +274,9 @@ always_ff @(posedge clk or negedge rst_ni) begin
             dmem[16*rd_idx_d +: 16] <= dmem_rdata;
 
         if (mov_start) begin
-            mov_slice_q <= mov_slice;
-            rd_cnt      <= 3'd1;       // word 0 is read this cycle
-            mov_issue   <= 1'b1;
+            slice_q   <= addr_rd_dmem;
+            rd_cnt    <= 3'd1;        // word 0 is read this cycle
+            mov_issue <= 1'b1;
         end
         else if (mov_issue) begin
             rd_cnt <= rd_cnt + 3'd1;
@@ -412,6 +418,7 @@ end
     localparam logic [4:0] DEST_CONF1 = 5'd17;
     localparam logic [4:0] DEST_CONF_ISRx = 5'd18;
     localparam logic [4:0] DEST_RGP   = 5'd19;
+    localparam logic [4:0] DEST_MOV_DATA = 5'd20;
 
     localparam logic [4:0] DEST_AND_MASK = 5'd21;
     localparam logic [4:0] DEST_OR_MASK  = 5'd22;
@@ -480,6 +487,10 @@ end
             jitter_count_o <= 4'h0;
             en_error_injection_o <= 1'b0;
 
+            rd_dmem_req <= 1'b0;
+            addr_rd_dmem <= 5'b00000;
+
+
         end
         else begin
 
@@ -502,6 +513,7 @@ end
             isr_cpu_clear    <= 8'h00; // One cycle long
             isr_cpu_push     <= 8'h00; // One cycle long
 
+            rd_dmem_req <= 1'b0;
             case (opcode)
 
                 // =============================================================
@@ -741,6 +753,11 @@ end
                                 rgp <= mov_data0;
                             end
 
+                            DEST_MOV_DATA : begin 
+                                rd_dmem_req <= 1'b1;
+                                addr_rd_dmem <= mov_data0[4:0];
+                            end
+
                             DEST_HSPIO: begin 
                                 hspio_reg <= mov_data0[2:0];
                             end 
@@ -803,7 +820,7 @@ end
 
             endcase
 
-                        // =============================================================
+            // =============================================================
             // Error injection
             // =============================================================
 

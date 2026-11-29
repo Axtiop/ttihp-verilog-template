@@ -92,14 +92,14 @@
    "//": "KDP1965 suggestion: so there is no free layer above the macro and I want the router to have no ideas about crossing it",
    "ROUTING_OBSTRUCTIONS": [
     "Metal2 3.36 3.78 238.0 120.0",  
-    "Metal2 3.36 202.6 238.0 318.82", 
-    "Metal2 3.36 402.6 238.0 528.82", 
+    "Metal2 3.36 240 238.0 356.32", 
+    "Metal2 3.36 450 238.0 566.22", 
     "Metal3 3.36 3.78 238.0 120.0",
-    "Metal3 3.36 202.6 238.0 318.82",
-    "Metal3 3.36 402.6 238.0 528.82",
+    "Metal3 3.36 240 238.0 356.32",
+    "Metal3 3.36 450 238.0 566.22",
     "Metal4 3.36 3.78 238.0 120.0",
-    "Metal4 3.36 202.6 238.0 318.82",
-    "Metal4 3.36 402.6 238.0 528.82"
+    "Metal4 3.36 240 238.0 356.32",
+    "Metal4 3.36 450 238.0 566.22"
 
    ],
 
@@ -116,8 +116,8 @@
       },
       "instances": {
         "top.uFSM.u_imem.u_sram": { "location": [3.36, 3.78],  "orientation": "FS" },
-        "top.uFSM.u_dmem.u_sram": { "location": [3.36, 200],  "orientation": "FS" },
-        "top.uFSM.u_CONTROL_HSPIO.u_SRAM_HSPIO.HSPIO_sram": { "location": [3.36, 400],  "orientation": "N" }
+        "top.uFSM.u_dmem.u_sram": { "location": [3.36, 240],  "orientation": "N" },
+        "top.uFSM.u_CONTROL_HSPIO.u_SRAM_HSPIO.HSPIO_sram": { "location": [3.36, 450],  "orientation": "N" }
       }
     }
   },
