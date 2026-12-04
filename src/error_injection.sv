@@ -27,60 +27,60 @@ module error_injection (
   // ---------------------------------------------------------------
   // RPC compare (combinational) + edge detect
   // ---------------------------------------------------------------
-  logic rpc_match, rpc_match_q, rpc_match_edge;
+  logic rpc_match_d, rpc_match_q, rpc_match_edge_d;
 
-  assign rpc_match      = (current_rpc_i == rpc_trigger_i);
-  assign rpc_match_edge = rpc_match & ~rpc_match_q;
+  assign rpc_match_d      = (current_rpc_i == rpc_trigger_i);
+  assign rpc_match_edge_d = rpc_match_d & ~rpc_match_q;
 
   always_ff @(posedge clk or negedge rst_ni) begin
     if (!rst_ni) rpc_match_q <= 1'b0;
-    else         rpc_match_q <= rpc_match;
+    else         rpc_match_q <= rpc_match_d;
   end
 
   // ---------------------------------------------------------------
   // Jitter: per-bit delay line, 16 taps (tap 0 = no delay)
   // ---------------------------------------------------------------
-  logic [7:0] hist [0:15];
-  logic [7:0] delayed;
+  logic [7:0] hist_q [0:15];
+  logic [7:0] delayed_d;
 
   always_ff @(posedge clk or negedge rst_ni) begin
       if (!rst_ni) begin
           for (int i = 0; i < 16; i++)
-              hist[i] <= '0;
+              hist_q[i] <= '0;
       end else begin
-          hist[0] <= gpio_o_in;
+          hist_q[0] <= gpio_o_in;
 
           for (int i = 1; i < 16; i++)
-              hist[i] <= hist[i-1];
+              hist_q[i] <= hist_q[i-1];
       end
   end
 
   always_comb begin
-      delayed = hist[jitter_count_i];
+      delayed_d = hist_q[jitter_count_i];
   end
 
   // ---------------------------------------------------------------
   // Random / burst corruption
   // ---------------------------------------------------------------
-  logic [15:0] lfsr;
-  logic [4:0]  burst_cnt;
-  logic        random_hit, burst_active, corrupt_hit;
+  logic [15:0] lfsr_d;
+  logic [4:0]  burst_cnt_d;
+  logic        random_hit_d, burst_active_d, corrupt_hit_d;
 
   // x^16 + x^15 + x^13 + x^4 + 1 (maximal length)
   always_ff @(posedge clk or negedge rst_ni) begin
-    if (!rst_ni) lfsr <= 16'hACE1;   // must never be all-zero
-    else         lfsr <= {lfsr[14:0], lfsr[15] ^ lfsr[14] ^ lfsr[12] ^ lfsr[3]};
+    if (!rst_ni) lfsr_d <= 16'hACE1;   // must never be all-zero
+    else         lfsr_d <= {lfsr_d[14:0], lfsr_d[15] ^ lfsr_d[14] ^ lfsr_d[12] ^ lfsr_d[3]};
   end
 
   always_ff @(posedge clk or negedge rst_ni) begin
-    if (!rst_ni)                burst_cnt <= '0;
-    else if (rpc_match_edge)    burst_cnt <= {1'b0, jitter_count_i} + 5'd1;
-    else if (burst_cnt != 5'd0) burst_cnt <= burst_cnt - 5'd1;
+    if (!rst_ni)                burst_cnt_d <= '0;
+    else if (rpc_match_edge_d)    burst_cnt_d <= {1'b0, jitter_count_i} + 5'd1;
+    else if (burst_cnt_d != 5'd0) burst_cnt_d <= burst_cnt_d - 5'd1;
   end
 
-  assign burst_active = (burst_cnt != 5'd0);
-  assign random_hit   = (lfsr[7:0] < level_i);   // P = level_i / 256
-  assign corrupt_hit  = random_hit | burst_active;
+  assign burst_active_d = (burst_cnt_d != 5'd0);
+  assign random_hit_d   = (lfsr_d[7:0] < level_i);   // P = level_i / 256
+  assign corrupt_hit_d  = random_hit_d | burst_active_d;
 
   // ---------------------------------------------------------------
   // Output mux
@@ -97,16 +97,16 @@ module error_injection (
 
         // Force masked bits to level_i, only while RPC matches the trigger
         MODE_PULSE:
-          gpio_o_out = rpc_match ? ((gpio_o_in & ~mask_i) | (level_i & mask_i))
+          gpio_o_out = rpc_match_d ? ((gpio_o_in & ~mask_i) | (level_i & mask_i))
                                 : gpio_o_in;
 
         // Masked bits are delayed by jitter_count_i cycles
         MODE_JITTER:
-          gpio_o_out = (gpio_o_in & ~mask_i) | (delayed & mask_i);
+          gpio_o_out = (gpio_o_in & ~mask_i) | (delayed_d & mask_i);
 
         // Masked bits flipped randomly, or for a burst after an RPC match
         MODE_CORRUPT:
-          gpio_o_out = gpio_o_in ^ (mask_i & {8{corrupt_hit}});
+          gpio_o_out = gpio_o_in ^ (mask_i & {8{corrupt_hit_d}});
 
         default:
           gpio_o_out = gpio_o_in;
@@ -115,6 +115,3 @@ module error_injection (
   end
 
 endmodule
-
-
-// TODO: make sure that by default, if nothing is done in the SW, no matter what we put in the modes there is nothing weird happening on the pins.

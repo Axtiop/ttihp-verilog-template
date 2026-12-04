@@ -8,7 +8,7 @@ module PIO #(
     input  logic rst_ni,
 
     // Registers
-    input  logic [7:0] update_osr,
+    input  logic [7:0]  update_osr_i,
     input  logic [15:0] osr0,
     input  logic [15:0] osr1,
     input  logic [15:0] osr2,
@@ -27,11 +27,11 @@ module PIO #(
     output logic [15:0] isr6,
     output logic [15:0] isr7,
 
-    input  logic [7:0]  conf0,
-    input  logic [55:0] isr_configs,
-    input logic [7:0] isr_shift_on_mov,
-    input logic [7:0] isr_cpu_clear,
-    input logic [7:0] isr_cpu_push,
+    input logic [7:0]  conf0_i,
+    input logic [55:0] isr_configs_i,
+    input logic [7:0] isr_shift_on_mov_i,
+    input logic [7:0] isr_cpu_clear_i,
+    input logic [7:0] isr_cpu_push_i,
 
     // I/O
     input  wire  [NumGPIOS-1:0] gpio_i,
@@ -40,7 +40,7 @@ module PIO #(
     output logic [NumGPIOS-1:0] gpio_o,
 
     // ISR status
-    output logic [7:0] isr_full
+    output logic [7:0] isr_full_o
 );
 
     localparam logic [1:0] SHIFT_NONE  = 2'b00;
@@ -54,11 +54,11 @@ module PIO #(
     localparam logic [1:0] EVENT_LOW     = 2'b11;
 
 
-    logic [6:0] isr_configs_flat [0:7];
+    logic [6:0] isr_configs_flat_s [0:7];
 
     always_comb begin
         for (int j = 0; j < 8; j++) begin
-            isr_configs_flat[j] = isr_configs[j*7 +:7];
+            isr_configs_flat_s[j] = isr_configs_i[j*7 +:7];
         end
     end
 
@@ -69,7 +69,7 @@ module PIO #(
     logic [7:0] gpio_out_r;
     logic [7:0] gpio_out_2r;
 
-    assign gpio_oe = ~conf0[7:0];
+    assign gpio_oe = ~conf0_i[7:0];
     assign gpio_o  = gpio_out_2r;
     // GPIO output
     genvar k;
@@ -95,41 +95,41 @@ module PIO #(
 
     // Working copy of OSR.
     // This is the register that actually gets shifted.
-    logic [15:0] osr0_shadow;
-    logic [15:0] osr1_shadow;
-    logic [15:0] osr2_shadow;
-    logic [15:0] osr3_shadow;
-    logic [15:0] osr4_shadow;
-    logic [15:0] osr5_shadow;
-    logic [15:0] osr6_shadow;
-    logic [15:0] osr7_shadow;
+    logic [15:0] osr0_shadow_r;
+    logic [15:0] osr1_shadow_r;
+    logic [15:0] osr2_shadow_r;
+    logic [15:0] osr3_shadow_r;
+    logic [15:0] osr4_shadow_r;
+    logic [15:0] osr5_shadow_r;
+    logic [15:0] osr6_shadow_r;
+    logic [15:0] osr7_shadow_r;
 
     // Number of valid bits currently stored in ISR.
     logic [7:0]  gpio_io_d;
-    logic [15:0] isr [8];
-    logic [3:0]  isr_counter [8];
+    logic [15:0] isr_r [8];
+    logic [3:0]  isr_counter_r [8];
 
-    assign isr0 = isr[0];
-    assign isr1 = isr[1];
-    assign isr2 = isr[2];
-    assign isr3 = isr[3];
-    assign isr4 = isr[4];
-    assign isr5 = isr[5];
-    assign isr6 = isr[6];
-    assign isr7 = isr[7];
+    assign isr0 = isr_r[0];
+    assign isr1 = isr_r[1];
+    assign isr2 = isr_r[2];
+    assign isr3 = isr_r[3];
+    assign isr4 = isr_r[4];
+    assign isr5 = isr_r[5];
+    assign isr6 = isr_r[6];
+    assign isr7 = isr_r[7];
     // ------------------------------------------------------------
     // GPIO output mux
     // ------------------------------------------------------------
 
-    always_comb begin
-        gpio_out[0] = osr0_shadow[0];
-        gpio_out[1] = osr1_shadow[0];
-        gpio_out[2] = osr2_shadow[0];
-        gpio_out[3] = osr3_shadow[0];
-        gpio_out[4] = osr4_shadow[0];
-        gpio_out[5] = osr5_shadow[0];
-        gpio_out[6] = osr6_shadow[0];
-        gpio_out[7] = osr7_shadow[0];
+    always @(*) begin
+        gpio_out[0] = osr0_shadow_r[0];
+        gpio_out[1] = osr1_shadow_r[0];
+        gpio_out[2] = osr2_shadow_r[0];
+        gpio_out[3] = osr3_shadow_r[0];
+        gpio_out[4] = osr4_shadow_r[0];
+        gpio_out[5] = osr5_shadow_r[0];
+        gpio_out[6] = osr6_shadow_r[0];
+        gpio_out[7] = osr7_shadow_r[0];
     end
 
 
@@ -139,19 +139,19 @@ module PIO #(
     logic [7:0] isr_full_r;
     always_ff @(posedge clk or negedge rst_ni) begin
         if (!rst_ni) begin
-            isr_full   <= 8'h00;
-            isr_full_r <= 8'h00;
+            isr_full_o  <= 8'h00;
+            isr_full_r  <= 8'h00;
         end
         else begin
             for (int j = 0; j < 8; j++) begin
-                if (isr_counter[j] == 4'hf && isr_full_r[j] == 1'b0) begin 
+                if (isr_counter_r[j] == 4'hf && isr_full_r[j] == 1'b0) begin 
                     isr_full_r[j] <= 1'b1;
                 end
                 else begin
                     isr_full_r[j] <= 1'b0;
                 end
             end
-            isr_full <= isr_full_r | isr_cpu_push;
+            isr_full_o <= isr_full_r | isr_cpu_push_i;
         end
     end
  
@@ -164,14 +164,14 @@ module PIO #(
         if (!rst_ni) begin
 
             // Synchronize our copies with the externally visible OSR.
-            osr0_shadow <= 16'h0000;
-            osr1_shadow <= 16'h0000;
-            osr2_shadow <= 16'h0000;
-            osr3_shadow <= 16'h0000;
-            osr4_shadow <= 16'h0000;
-            osr5_shadow <= 16'h0000;
-            osr6_shadow <= 16'h0000;
-            osr7_shadow <= 16'h0000;
+            osr0_shadow_r <= 16'h0000;
+            osr1_shadow_r <= 16'h0000;
+            osr2_shadow_r <= 16'h0000;
+            osr3_shadow_r <= 16'h0000;
+            osr4_shadow_r <= 16'h0000;
+            osr5_shadow_r <= 16'h0000;
+            osr6_shadow_r <= 16'h0000;
+            osr7_shadow_r <= 16'h0000;
 
         end
         else begin
@@ -183,45 +183,45 @@ module PIO #(
             // If software/hardware has changed OSR since the
             // previous clock, reload the shadow.
             //
-            if (update_osr[0])
-                osr0_shadow <= osr0;
+            if (update_osr_i[0])
+                osr0_shadow_r <= osr0;
             else
-                osr0_shadow <= {osr0_shadow[0], osr0_shadow[15:1]};
+                osr0_shadow_r <= {osr0_shadow_r[0], osr0_shadow_r[15:1]};
 
-            if (update_osr[1])
-                osr1_shadow <= osr1;
+            if (update_osr_i[1])
+                osr1_shadow_r <= osr1;
             else 
-                osr1_shadow <= {osr1_shadow[0], osr1_shadow[15:1]};
+                osr1_shadow_r <= {osr1_shadow_r[0], osr1_shadow_r[15:1]};
 
-            if (update_osr[2])
-                osr2_shadow <= osr2;
+            if (update_osr_i[2])
+                osr2_shadow_r <= osr2;
             else
-                osr2_shadow <= {osr2_shadow[0], osr2_shadow[15:1]};
+                osr2_shadow_r <= {osr2_shadow_r[0], osr2_shadow_r[15:1]};
 
-            if (update_osr[3])
-                osr3_shadow <= osr3;
+            if (update_osr_i[3])
+                osr3_shadow_r <= osr3;
             else 
-                osr3_shadow <= {osr3_shadow[0], osr3_shadow[15:1]};
+                osr3_shadow_r <= {osr3_shadow_r[0], osr3_shadow_r[15:1]};
 
-            if (update_osr[4])
-                osr4_shadow <= osr4;
+            if (update_osr_i[4])
+                osr4_shadow_r <= osr4;
             else
-                osr4_shadow <= {osr4_shadow[0], osr4_shadow[15:1]};
+                osr4_shadow_r <= {osr4_shadow_r[0], osr4_shadow_r[15:1]};
 
-            if (update_osr[5])
-                osr5_shadow <= osr5;
+            if (update_osr_i[5])
+                osr5_shadow_r <= osr5;
             else
-                osr5_shadow <= {osr5_shadow[0], osr5_shadow[15:1]};
+                osr5_shadow_r <= {osr5_shadow_r[0], osr5_shadow_r[15:1]};
 
-            if (update_osr[6])
-                osr6_shadow <= osr6;
+            if (update_osr_i[6])
+                osr6_shadow_r <= osr6;
             else
-                osr6_shadow <= {osr6_shadow[0], osr6_shadow[15:1]};
+                osr6_shadow_r <= {osr6_shadow_r[0], osr6_shadow_r[15:1]};
 
-            if (update_osr[7])
-                osr7_shadow <= osr7;
+            if (update_osr_i[7])
+                osr7_shadow_r <= osr7;
             else
-                osr7_shadow <= {osr7_shadow[0], osr7_shadow[15:1]};
+                osr7_shadow_r <= {osr7_shadow_r[0], osr7_shadow_r[15:1]};
 
         end
 
@@ -238,8 +238,8 @@ always_ff @(posedge clk or negedge rst_ni) begin
 
         // Reset ISR shift registers
         for (int i = 0; i < 8; i++) begin
-            isr[i] <= 16'h0000;
-            isr_counter[i] <= 4'h00;
+            isr_r[i] <= 16'h0000;
+            isr_counter_r[i] <= 4'h00;
         end
 
         // Previous GPIO state, used for edge detection
@@ -255,7 +255,7 @@ always_ff @(posedge clk or negedge rst_ni) begin
         for (int i = 0; i < 8; i++) begin
 
 
-            case (isr_configs_flat[i][1:0])
+            case (isr_configs_flat_s[i][1:0])
 
                 // ------------------------------------------------
                 // No shift
@@ -270,11 +270,11 @@ always_ff @(posedge clk or negedge rst_ni) begin
                 // ------------------------------------------------
                 SHIFT_CLOCK: begin
 
-                    isr[i] <= {
-                        isr[i][14:0],
-                        gpio_io_d[isr_configs_flat[i][6:4]]
+                    isr_r[i] <= {
+                        isr_r[i][14:0],
+                        gpio_io_d[isr_configs_flat_s[i][6:4]]
                     };
-                    isr_counter[i] <= isr_counter[i] + 1;
+                    isr_counter_r[i] <= isr_counter_r[i] + 1;
 
                 end
 
@@ -283,21 +283,21 @@ always_ff @(posedge clk or negedge rst_ni) begin
                 // ------------------------------------------------
                 SHIFT_EVENT: begin
 
-                    case (isr_configs_flat[i][3:2])
+                    case (isr_configs_flat_s[i][3:2])
 
                         // ----------------------------------------
                         // Rising edge
                         // ----------------------------------------
                         EVENT_RISING: begin
 
-                            if (gpio_io_2r[isr_configs_flat[i][6:4]] &&
-                                !gpio_io_d[isr_configs_flat[i][6:4]]) begin
+                            if (gpio_io_2r[isr_configs_flat_s[i][6:4]] &&
+                                !gpio_io_d[isr_configs_flat_s[i][6:4]]) begin
 
-                                isr[i] <= {
-                                    isr[i][14:0],
+                                isr_r[i] <= {
+                                    isr_r[i][14:0],
                                     gpio_io_d[i]
                                 };
-                                isr_counter[i] <= isr_counter[i] + 1;
+                                isr_counter_r[i] <= isr_counter_r[i] + 1;
 
                             end
 
@@ -309,14 +309,14 @@ always_ff @(posedge clk or negedge rst_ni) begin
                         // ----------------------------------------
                         EVENT_FALLING: begin
 
-                            if (!gpio_io_2r[isr_configs_flat[i][6:4]] &&
-                                gpio_io_d[isr_configs_flat[i][6:4]]) begin
+                            if (!gpio_io_2r[isr_configs_flat_s[i][6:4]] &&
+                                gpio_io_d[isr_configs_flat_s[i][6:4]]) begin
 
-                                isr[i] <= {
-                                    isr[i][14:0],
+                                isr_r[i] <= {
+                                    isr_r[i][14:0],
                                     gpio_io_d[i]
                                 };
-                                isr_counter[i] <= isr_counter[i] + 1;
+                                isr_counter_r[i] <= isr_counter_r[i] + 1;
 
                             end
 
@@ -328,13 +328,13 @@ always_ff @(posedge clk or negedge rst_ni) begin
                         // ----------------------------------------
                         EVENT_HIGH: begin
 
-                            if (gpio_io_2r[isr_configs_flat[i][6:4]]) begin
+                            if (gpio_io_2r[isr_configs_flat_s[i][6:4]]) begin
 
-                                isr[i] <= {
-                                    isr[i][14:0],
+                                isr_r[i] <= {
+                                    isr_r[i][14:0],
                                     gpio_io_d[i]
                                 };
-                                isr_counter[i] <= isr_counter[i] + 1;
+                                isr_counter_r[i] <= isr_counter_r[i] + 1;
 
                             end
 
@@ -346,13 +346,13 @@ always_ff @(posedge clk or negedge rst_ni) begin
                         // ----------------------------------------
                         EVENT_LOW: begin
 
-                            if (!gpio_io_2r[isr_configs_flat[i][6:4]]) begin
+                            if (!gpio_io_2r[isr_configs_flat_s[i][6:4]]) begin
 
-                                isr[i] <= {
-                                    isr[i][14:0],
+                                isr_r[i] <= {
+                                    isr_r[i][14:0],
                                     gpio_io_d[i]
                                 };
-                                isr_counter[i] <= isr_counter[i] + 1;
+                                isr_counter_r[i] <= isr_counter_r[i] + 1;
 
                             end
 
@@ -369,12 +369,12 @@ always_ff @(posedge clk or negedge rst_ni) begin
 
                 SHIFT_MOV: begin
                     // TODO
-                    if (isr_shift_on_mov[i]) begin
-                        isr[i] <= {
-                            isr[i][14:0],
+                    if (isr_shift_on_mov_i[i]) begin
+                        isr_r[i] <= {
+                            isr_r[i][14:0],
                             gpio_io_d[i]
                         };
-                        isr_counter[i] <= isr_counter[i] + 1;
+                        isr_counter_r[i] <= isr_counter_r[i] + 1;
                     end 
 
                 end
@@ -385,8 +385,8 @@ always_ff @(posedge clk or negedge rst_ni) begin
 
             endcase
 
-            if(isr_cpu_clear[i]) begin
-                isr[i] <= 16'h0000;
+            if(isr_cpu_clear_i[i]) begin
+                isr_r[i] <= 16'h0000;
             end
         end
     end

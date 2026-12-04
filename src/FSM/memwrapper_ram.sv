@@ -7,15 +7,15 @@ module memwrapper_ram #(
     input  logic                  rst_ni,
 
     // Boot/write interface
-    input  logic                  wr_en,
-    input  logic                  wr_byte_en,  // 0 = LSB, 1 = MSB
-    input  logic [ADDR_WIDTH-1:0] wr_addr,
-    input  logic [7:0]            wr_data,
+    input  logic                  wr_en_i,
+    input  logic                  wr_byte_en_i,  // 0 = LSB, 1 = MSB
+    input  logic [ADDR_WIDTH-1:0] wr_addr_i,
+    input  logic [7:0]            wr_data_i,
 
     // Read interface
-    input  logic                  rd_en,
-    input  logic [ADDR_WIDTH-1:0] rd_addr,
-    output logic [DATA_WIDTH-1:0] rd_data
+    input  logic                  rd_en_i,
+    input  logic [ADDR_WIDTH-1:0] rd_addr_i,
+    output logic [DATA_WIDTH-1:0] rd_data_o
 );
 
     // ---------------------------------------------------------
@@ -38,16 +38,16 @@ module memwrapper_ram #(
         else begin
             word_ready <= 1'b0;
 
-            if (wr_en) begin
-                if (!wr_byte_en) begin
+            if (wr_en_i) begin
+                if (!wr_byte_en_i) begin
                     // First byte: LSB
-                    byte_buf <= wr_data;
+                    byte_buf <= wr_data_i;
                 end
                 else begin
                     // Second byte: MSB
                     // Assemble a complete 16-bit word
-                    word_buf   <= {wr_data, byte_buf};
-                    word_addr  <= wr_addr;
+                    word_buf   <= {wr_data_i, byte_buf};
+                    word_addr  <= wr_addr_i;
                     word_ready <= 1'b1;
                 end
             end
@@ -96,10 +96,10 @@ module memwrapper_ram #(
             sram_wen  = 1'b1;
             sram_addr = word_addr;
         end
-        else if (rd_en) begin
+        else if (rd_en_i) begin
             // Read a 16-bit word
             sram_ren  = 1'b1;
-            sram_addr = rd_addr;
+            sram_addr = rd_addr_i;
         end
     end
 
@@ -125,7 +125,7 @@ module memwrapper_ram #(
     );
 
     // The SRAM macro provides synchronous read data.
-    assign rd_data = sram_dout;
+    assign rd_data_o = sram_dout;
 
 
 `else
@@ -142,8 +142,8 @@ module memwrapper_ram #(
         if (word_ready) begin
             mem[word_addr] <= word_buf;
         end
-        else if (rd_en) begin
-            rd_data <= mem[rd_addr];
+        else if (rd_en_i) begin
+            rd_data_o <= mem[rd_addr_i];
         end
     end
 

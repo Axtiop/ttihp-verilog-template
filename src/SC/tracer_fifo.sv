@@ -6,81 +6,81 @@ module tracer_fifo #(
     input  logic        rst_ni,
 
     // input data
-    input  logic [127:0] isr_regs,
-    input  logic [7:0]   isr_push,
+    input  logic [127:0] isr_regs_i,
+    input  logic [7:0]   isr_push_i,
 
     // output data
-    input  logic         tx_ongoing,
-    output logic [7:0]   uart_data_out,
-    output logic         uart_data_out_valid
+    input  logic         tx_ongoing_i,
+    output logic [7:0]   uart_data_o,
+    output logic         uart_data_valid_o
 );
 
     localparam int NF = 8;
     localparam int AW = $clog2(DEPTH);
 
     // ------------------------------------------------------------------
-    // Rising edge detection on isr_push
+    // Rising edge detection on isr_push_i
     // ------------------------------------------------------------------
-    logic [NF-1:0] push_rise;
+    logic [NF-1:0] push_rise_s;
 
-    assign push_rise = isr_push;
+    assign push_rise_s = isr_push_i;
 
     // ------------------------------------------------------------------
     // 8 small flip-flop based FIFOs (16-bit data + "loss after me" bit)
     // ------------------------------------------------------------------
-    logic [15:0]  mem      [NF][DEPTH];
-    logic         mem_lost [NF][DEPTH];   // data was dropped right after this entry
-    logic [AW:0]  wptr     [NF];
-    logic [AW:0]  rptr     [NF];
-    logic [NF-1:0] empty, full, pop;
+    logic [15:0]  mem_r      [NF][DEPTH];
+    logic         mem_lost_r [NF][DEPTH];   // data was dropped right after this entry
+    logic [AW:0]  wptr_r     [NF];
+    logic [AW:0]  rptr_r     [NF];
+    logic [NF-1:0] empty_s, full_s, pop_s;
 
     for (genvar i = 0; i < NF; i++) begin : g_fifo
-        assign empty[i] = (wptr[i] == rptr[i]);
-        assign full[i]  = (wptr[i][AW-1:0] == rptr[i][AW-1:0]) &&
-                          (wptr[i][AW]     != rptr[i][AW]);
+        assign empty_s[i] = (wptr_r[i] == rptr_r[i]);
+        assign full_s[i]  = (wptr_r[i][AW-1:0] == rptr_r[i][AW-1:0]) &&
+                          (wptr_r[i][AW]     != rptr_r[i][AW]);
 
-        wire [AW-1:0] last_idx = wptr[i][AW-1:0] - 1'b1;   // newest entry
+        wire [AW-1:0] last_idx = wptr_r[i][AW-1:0] - 1'b1;   // newest entry
 
         always_ff @(posedge clk or negedge rst_ni) begin
             if (!rst_ni) begin
-                wptr[i] <= '0;
-                rptr[i] <= '0;
+                wptr_r[i] <= '0;
+                rptr_r[i] <= '0;
             end else begin
-                if (push_rise[i] && !full[i]) wptr[i] <= wptr[i] + 1'b1;
-                if (pop[i])                   rptr[i] <= rptr[i] + 1'b1;
+                if (push_rise_s[i] && !full_s[i]) wptr_r[i] <= wptr_r[i] + 1'b1;
+                if (pop_s[i])                   rptr_r[i] <= rptr_r[i] + 1'b1;
             end
         end
 
         // Storage: no reset needed (saves area), validity is tracked by pointers
         always_ff @(posedge clk) begin
-            if (push_rise[i]) begin
-                if (!full[i]) begin
-                    mem[i][wptr[i][AW-1:0]]      <= isr_regs[16*i +: 16];
-                    mem_lost[i][wptr[i][AW-1:0]] <= 1'b0;
+            if (push_rise_s[i]) begin
+                if (!full_s[i]) begin
+                    mem_r[i][wptr_r[i][AW-1:0]]      <= isr_regs_i[16*i +: 16];
+                    mem_lost_r[i][wptr_r[i][AW-1:0]] <= 1'b0;
                 end else begin
-                    // FIFO full: new sample is dropped, remember the loss
-                    mem_lost[i][last_idx] <= 1'b1;
+                    // FIFO full_s: new sample is dropped, remember the loss
+                    mem_lost_r[i][last_idx] <= 1'b1;
                 end
             end
         end
     end
 
     // ------------------------------------------------------------------
-    // Round-robin selection: first non-empty FIFO after the last served one
+    // Round-robin selection: first non-empty_s FIFO after the last served one
     // ------------------------------------------------------------------
-    logic [2:0] last_served;
-    logic [2:0] sel;
-    logic       found;
+    logic [2:0] last_served_s;
+    logic [2:0] sel_s;
+    logic       found_s;
 
     always_comb begin
-        found = 1'b0;
-        sel   = last_served;
+        found_s = 1'b0;
+        sel_s   = last_served_s;
         for (int k = 1; k <= NF; k++) begin
             logic [2:0] idx;
-            idx = last_served + 3'(k);          // wraps naturally mod 8
-            if (!found && !empty[idx]) begin
-                found = 1'b1;
-                sel   = idx;
+            idx = last_served_s + 3'(k);          // wraps naturally mod 8
+            if (!found_s && !empty_s[idx]) begin
+                found_s = 1'b1;
+                sel_s   = idx;
             end
         end
     end
@@ -94,69 +94,69 @@ module tracer_fifo #(
     typedef enum logic [1:0] {
         S_IDLE,       // pick next FIFO and latch a frame
         S_SEND,       // wait for UART free, pulse valid
-        S_WAIT_BUSY,  // wait for UART to accept the byte (tx_ongoing rises)
-        S_WAIT_DONE   // wait for UART to finish (tx_ongoing falls)
+        S_WAIT_BUSY,  // wait for UART to accept the byte (tx_ongoing_i rises)
+        S_WAIT_DONE   // wait for UART to finish (tx_ongoing_i falls)
     } state_t;
 
     state_t     state;
-    logic [1:0] byte_idx;
-    logic [15:0] frame_data;
-    logic        frame_lost;
-    logic [2:0]  frame_id;
+    logic [1:0] byte_idx_r;
+    logic [15:0] frame_data_r;
+    logic        frame_lost_r;
+    logic [2:0]  frame_id_r;
 
-    // Pop the selected FIFO when a frame is latched
+    // pop_s the selected FIFO when a frame is latched
     always_comb begin
-        pop = '0;
-        if (state == S_IDLE && found) pop[sel] = 1'b1;
+        pop_s = '0;
+        if (state == S_IDLE && found_s) pop_s[sel_s] = 1'b1;
     end
 
     always_ff @(posedge clk or negedge rst_ni) begin
         if (!rst_ni) begin
             state               <= S_IDLE;
-            byte_idx            <= '0;
-            last_served         <= 3'd7;   // so FIFO 0 gets first priority
-            frame_data          <= '0;
-            frame_lost          <= 1'b0;
-            frame_id            <= '0;
-            uart_data_out       <= '0;
-            uart_data_out_valid <= 1'b0;
+            byte_idx_r            <= '0;
+            last_served_s         <= 3'd7;   // so FIFO 0 gets first priority
+            frame_data_r          <= '0;
+            frame_lost_r          <= 1'b0;
+            frame_id_r            <= '0;
+            uart_data_o         <= '0;
+            uart_data_valid_o   <= 1'b0;
         end else begin
-            uart_data_out_valid <= 1'b0;   // default: one-cycle pulse
+            uart_data_valid_o   <= 1'b0;   // default: one-cycle pulse
 
             case (state)
                 S_IDLE: begin
-                    if (found) begin
-                        frame_data  <= mem[sel][rptr[sel][AW-1:0]];
-                        frame_lost  <= mem_lost[sel][rptr[sel][AW-1:0]];
-                        frame_id    <= sel;
-                        last_served <= sel;
-                        byte_idx    <= '0;
+                    if (found_s) begin
+                        frame_data_r  <= mem_r[sel_s][rptr_r[sel_s][AW-1:0]];
+                        frame_lost_r  <= mem_lost_r[sel_s][rptr_r[sel_s][AW-1:0]];
+                        frame_id_r    <= sel_s;
+                        last_served_s <= sel_s;
+                        byte_idx_r    <= '0;
                         state       <= S_SEND;
                     end
                 end
 
                 S_SEND: begin
-                    if (!tx_ongoing) begin
-                        case (byte_idx)
-                            2'd0:    uart_data_out <= {DELIM, frame_lost, frame_id};
-                            2'd1:    uart_data_out <= frame_data[15:8];
-                            default: uart_data_out <= frame_data[7:0];
+                    if (!tx_ongoing_i) begin
+                        case (byte_idx_r)
+                            2'd0:    uart_data_o <= {DELIM, frame_lost_r, frame_id_r};
+                            2'd1:    uart_data_o <= frame_data_r[15:8];
+                            default: uart_data_o <= frame_data_r[7:0];
                         endcase
-                        uart_data_out_valid <= 1'b1;
+                        uart_data_valid_o <= 1'b1;
                         state               <= S_WAIT_BUSY;
                     end
                 end
 
                 S_WAIT_BUSY: begin
-                    if (tx_ongoing) state <= S_WAIT_DONE;
+                    if (tx_ongoing_i) state <= S_WAIT_DONE;
                 end
 
                 S_WAIT_DONE: begin
-                    if (!tx_ongoing) begin
-                        if (byte_idx == 2'd2) begin
+                    if (!tx_ongoing_i) begin
+                        if (byte_idx_r == 2'd2) begin
                             state <= S_IDLE;
                         end else begin
-                            byte_idx <= byte_idx + 1'b1;
+                            byte_idx_r <= byte_idx_r + 1'b1;
                             state    <= S_SEND;
                         end
                     end
@@ -166,7 +166,6 @@ module tracer_fifo #(
             endcase
         end
     end
-
     // Parameter sanity check
 
 endmodule

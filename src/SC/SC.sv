@@ -3,34 +3,34 @@ module SC (
     input  logic        rst_ni,
 
     // UART physical interface
-    input  logic        rx,
-    output logic        tx,
+    input  logic        rx_i,
+    output logic        tx_o,
 
     // Data output
-    output logic [7:0]  data_out,
-    output logic       data_valid,
+    output logic [7:0]  data_out_o,
+    output logic        data_valid_o,
 
     // Boot status
-    output logic        boot_finished,
+    output logic        boot_finished_o,
 
     // Number of received words, saturating at 512
-    output logic [8:0]  word_count,
+    output logic [8:0]  word_count_o,
 
     // Error output
-    output logic        error,
+    output logic        uart_error_debug_o,
 
     // boot state
-    output logic        imem_load,
-    output logic        dmem_load,
+    output logic        imem_load_o,
+    output logic        dmem_load_o,
 
     // isr traces
-    input logic [127:0] isr_regs,
-    input logic [7:0]   isr_push,
+    input logic [127:0] isr_regs_i,
+    input logic [7:0]   isr_push_i,
 
     // Error injection interface
-    output logic [4:0] error_inject_addr,
-    output logic [7:0] error_inject_data,
-    output logic       error_inject_valid,
+    output logic [4:0] error_inject_addr_o,
+    output logic [7:0] error_inject_data_o,
+    output logic       error_inject_valid_o,
 
     output logic [7:0] addr_debug_o
 );
@@ -50,24 +50,16 @@ module SC (
 
     // ============================================================
     // UART interface
-    //
-    // Replace this section with the actual UART module when
-    // implemented.
-    //
-    // uart_data_valid should pulse for one clock when a byte has
-    // been received.
     // ============================================================
 
-    logic [7:0] uart_data;
-    logic       uart_data_valid;
-    logic [7:0] uart_data_out;
-    logic       uart_data_out_valid;
-    logic       tx_ongoing;
+    logic [7:0] uart_data_s;
+    logic       uart_data_valid_s;
+    logic [7:0] uart_data_out_s;
+    logic       uart_data_out_valid_s;
+    logic       tx_ongoing_s;
 
     logic rx_r;
     logic rx_2r;
-
-    
 
     always_ff @(posedge clk or negedge rst_ni) begin
         if (!rst_ni) begin
@@ -75,7 +67,7 @@ module SC (
             rx_2r       <= 1'b1;
         end
         else begin
-            rx_r <= rx;
+            rx_r <= rx_i;
             rx_2r <= rx_r;
         end
     end
@@ -83,32 +75,32 @@ module SC (
     uart uart_inst (
         .clk        (clk),
         .rst_ni     (rst_ni),
-        .rx         (rx_2r),
-        .tx         (tx),
+        .rx_i       (rx_2r),
+        .tx_o       (tx_o),
 
-        .tx_ongoing    (tx_ongoing),
-        .uart_data_out (uart_data_out),
-        .uart_data_out_valid (uart_data_out_valid),
+        .tx_ongoing_o      (tx_ongoing_s),
+        .uart_data_i       (uart_data_out_s),
+        .uart_data_valid_i (uart_data_out_valid_s),
 
-        .uart_data   (uart_data),
-        .uart_data_valid (uart_data_valid)
+        .uart_data_o       (uart_data_s),
+        .uart_data_valid_o (uart_data_valid_s)
     );
 
     tracer_fifo tracer_fifo_inst (
         .clk           (clk),
         .rst_ni        (rst_ni),
-        .isr_regs      (isr_regs),
-        .isr_push      (isr_push),
-        .tx_ongoing    (tx_ongoing),
-        .uart_data_out (uart_data_out),
-        .uart_data_out_valid (uart_data_out_valid)
+        .isr_regs_i    (isr_regs_i),
+        .isr_push_i    (isr_push_i),
+        .tx_ongoing_i      (tx_ongoing_s),
+        .uart_data_o       (uart_data_out_s),
+        .uart_data_valid_o (uart_data_out_valid_s)
     );
 
 
     // ============================================================
     // State machine
     // ============================================================
-    logic first_after_SOF;
+    logic first_after_SOF_r;
     typedef enum logic [3:0] {
         ST_WAIT_BOOT,
         ST_BOOT,
@@ -131,7 +123,7 @@ module SC (
 
  always_comb begin
         
-        if (uart_data_valid) begin
+        if (uart_data_valid_s) begin
 
             case (state)
 
@@ -139,7 +131,7 @@ module SC (
                 // Initial state
                 // ------------------------------------------------
                 ST_WAIT_BOOT: begin
-                    if (uart_data == SOF) begin
+                    if (uart_data_s == SOF) begin
                         next_state = ST_BOOT;
                     end
                     else begin
@@ -153,7 +145,7 @@ module SC (
                 // ------------------------------------------------
                 ST_BOOT: begin
 
-                    if (word_count == 510 && imem_load == 0 && dmem_load == 0) begin
+                    if (word_count_o == 510 && imem_load_o == 0 && dmem_load_o == 0) begin
                         // End of boot block
                         next_state = ST_WAIT_EOB;
                     end
@@ -167,7 +159,7 @@ module SC (
                 // ------------------------------------------------
                 ST_WAIT_EOB: begin
 
-                    if (uart_data == EOB) begin
+                    if (uart_data_s == EOB) begin
                         // End of boot block
                         next_state = ST_WAIT_START;
                     end
@@ -178,7 +170,7 @@ module SC (
 
                 ST_ERROR: begin
 
-                    if (uart_data == SOF) begin
+                    if (uart_data_s == SOF) begin
                         next_state = ST_BOOT;
                     end
                     else begin
@@ -192,18 +184,18 @@ module SC (
                 // ------------------------------------------------
                 ST_WAIT_START: begin
 
-                    if (uart_data == STARTCMD) begin
+                    if (uart_data_s == STARTCMD) begin
                         next_state = ST_RUNNING;
                     end
-                    else if (uart_data == SOF) begin
+                    else if (uart_data_s == SOF) begin
                         // Optional: allow a new boot immediately
                         // without STARTCMD.
                         next_state = ST_BOOT;
                     end
-                    else if (uart_data == SETERROR) begin 
+                    else if (uart_data_s == SETERROR) begin 
                         next_state = ST_SETERROR_ADDR;
                     end 
-                    else if (uart_data == SETDEBUG) begin
+                    else if (uart_data_s == SETDEBUG) begin
                         next_state = ST_SETDEBUG_ADDR;
                     end
                     else begin
@@ -217,13 +209,13 @@ module SC (
                 // ------------------------------------------------
                 ST_RUNNING: begin
 
-                    if (uart_data == STOPCMD) begin
+                    if (uart_data_s == STOPCMD) begin
                         next_state = ST_STOPPED;
                     end
-                    else if (uart_data == SETERROR) begin
+                    else if (uart_data_s == SETERROR) begin
                         next_state = ST_SETERROR_ADDR;
                     end
-                    else if (uart_data == SETDEBUG) begin
+                    else if (uart_data_s == SETDEBUG) begin
                         next_state = ST_SETDEBUG_ADDR;
                     end
                     else begin
@@ -237,16 +229,16 @@ module SC (
                 // ------------------------------------------------
                 ST_STOPPED: begin
 
-                    if (uart_data == SOF) begin
+                    if (uart_data_s == SOF) begin
                         next_state = ST_BOOT;
                     end
-                    else if (uart_data == STARTCMD) begin
+                    else if (uart_data_s == STARTCMD) begin
                         next_state = ST_RUNNING;
                     end
-                    else if (uart_data == SETERROR) begin
+                    else if (uart_data_s == SETERROR) begin
                         next_state = ST_SETERROR_ADDR;
                     end
-                    else if (uart_data == SETDEBUG) begin
+                    else if (uart_data_s == SETDEBUG) begin
                         next_state = ST_SETDEBUG_ADDR;
                     end
                     else begin
@@ -287,21 +279,21 @@ module SC (
 
             state         <= ST_WAIT_BOOT;
 
-            data_out      <= 8'h00;
-            data_valid    <= 1'b0;
+            data_out_o      <= 8'h00;
+            data_valid_o    <= 1'b0;
 
-            first_after_SOF <= 1'b0;
-            boot_finished <= 1'b0;
-            word_count    <= 9'd0;
+            first_after_SOF_r <= 1'b0;
+            boot_finished_o   <= 1'b0;
+            word_count_o      <= 9'd0;
 
-            error         <= 1'b0;
+            uart_error_debug_o <= 1'b0;
 
-            imem_load     <= 1'b1;
-            dmem_load     <= 1'b1;
+            imem_load_o   <= 1'b1;
+            dmem_load_o   <= 1'b1;
 
-            error_inject_addr  <= 5'b00000;
-            error_inject_data  <= 8'h00;
-            error_inject_valid <= 1'b0;
+            error_inject_addr_o  <= 5'b00000;
+            error_inject_data_o  <= 8'h00;
+            error_inject_valid_o <= 1'b0;
 
             return_state <= ST_WAIT_START;
 
@@ -313,11 +305,10 @@ module SC (
             state <= next_state;
 
             // data_valid is a one-clock pulse
-            data_valid <= 1'b0;
-            error_inject_valid <= 1'b0;
+            data_valid_o <= 1'b0;
+            error_inject_valid_o <= 1'b0;
 
-            if (uart_data_valid) begin
-
+            if (uart_data_valid_s) begin
                 case (state)
 
                     // =================================================
@@ -325,14 +316,13 @@ module SC (
                     // =================================================
                     ST_WAIT_BOOT: begin
 
-                        if (uart_data == SOF) begin
-                            word_count <= 9'd0;
-                            error      <= 1'b0;
-                            first_after_SOF <= 1'b1;
+                        if (uart_data_s == SOF) begin
+                            word_count_o <= 9'd0;
+                            uart_error_debug_o    <= 1'b0;
+                            first_after_SOF_r <= 1'b1;
                         end
 
                     end
-
 
                     // =================================================
                     // Receiving boot data
@@ -340,96 +330,91 @@ module SC (
                     ST_BOOT: begin
 
                         // Forward received byte.
-                        data_out   <= uart_data;
-                        data_valid <= 1'b1;
+                        data_out_o   <= uart_data_s;
+                        data_valid_o <= 1'b1;
 
                         // Saturating counter.
                         //
                         // Once 512 is reached, it remains at 512.
-                        if (first_after_SOF) begin
-                            first_after_SOF <= 1'b0;
+                        if (first_after_SOF_r) begin
+                            first_after_SOF_r <= 1'b0;
                         end
-                        else if (word_count < MAX_COUNT) begin
-                            word_count <= word_count + 9'd1;
+                        else if (word_count_o < MAX_COUNT) begin
+                            word_count_o <= word_count_o + 9'd1;
                         end
                         else begin
-                            word_count <= 9'd0;
-                            if(imem_load == 1'b0) begin
-                                dmem_load <= 1'b0;
+                            word_count_o <= 9'd0;
+                            if(imem_load_o == 1'b0) begin
+                                dmem_load_o <= 1'b0;
                             end else begin
-                                imem_load <= 1'b0;
+                                imem_load_o <= 1'b0;
                             end
                             
                         end
-
-
                     end
 
                     ST_ERROR: begin
-                        error      <= 1'b1;
-                        word_count <= 9'd0;
+                        uart_error_debug_o    <= 1'b1;
+                        word_count_o <= 9'd0;
                     end 
-
 
                     // =================================================
                     // Waiting for STARTCMD after EOB
                     // =================================================
                     ST_WAIT_START: begin
 
-                        if (uart_data == STARTCMD) begin
-                            boot_finished <= 1'b1;
+                        if (uart_data_s == STARTCMD) begin
+                            boot_finished_o <= 1'b1;
                         end
-                        else if (uart_data == SOF) begin
+                        else if (uart_data_s == SOF) begin
                             // New boot sequence.
-                            word_count <= 9'd0;
-                            error      <= 1'b0;
+                            word_count_o <= 9'd0;
+                            uart_error_debug_o    <= 1'b0;
                         end
-                        else if (uart_data == SETERROR) begin
+                        else if (uart_data_s == SETERROR) begin
                             return_state <= ST_WAIT_START;
                         end
-                        else if (uart_data == SETDEBUG) begin
+                        else if (uart_data_s == SETDEBUG) begin
                             return_state <= ST_WAIT_START;
                         end
 
                     end
-
 
                     // =================================================
                     // Application running
                     // =================================================
                     ST_RUNNING: begin
 
-                        if (uart_data == STOPCMD) begin
-                            boot_finished <= 1'b0;
+                        if (uart_data_s == STOPCMD) begin
+                            boot_finished_o <= 1'b0;
                         end
-                        else if (uart_data == SETERROR) begin
+                        else if (uart_data_s == SETERROR) begin
                             return_state <= ST_RUNNING;
                         end
-                        else if (uart_data == SETDEBUG) begin
+                        else if (uart_data_s == SETDEBUG) begin
                             return_state <= ST_RUNNING;
                         end
 
                     end
-
 
                     // =================================================
                     // Stopped
                     // =================================================
                     ST_STOPPED: begin
 
-                        if (uart_data == SOF) begin
+                        if (uart_data_s == SOF) begin
                             // Start a new boot.
-                            word_count <= 9'd0;
-                            error      <= 1'b0;
+                            word_count_o <= 9'd0;
+                            uart_error_debug_o    <= 1'b0;
                         end
-                        else if (uart_data == STARTCMD) begin
+                        else if (uart_data_s == STARTCMD) begin
                             // Leave stopped state.
-                            boot_finished <= 1'b1;
+                            boot_finished_o <= 1'b1;
                         end
-                        else if (uart_data == SETERROR) begin
+                        else if (uart_data_s == SETERROR) begin
                             return_state <= ST_STOPPED;
                         end
-                        else if (uart_data == SETDEBUG) begin
+                        else if (uart_data_s == SETDEBUG) begin
                             return_state <= ST_STOPPED;
                         end
 
@@ -437,20 +422,18 @@ module SC (
 
                     // Receive error injection address
                     ST_SETERROR_ADDR: begin
-                        error_inject_addr <= uart_data[4:0];
+                        error_inject_addr_o <= uart_data_s[4:0];
                     end
-
 
                     // Receive error injection data
                     ST_SETERROR_DATA: begin
-                        error_inject_data  <= uart_data;
-                        error_inject_valid <= 1'b1;
+                        error_inject_data_o  <= uart_data_s;
+                        error_inject_valid_o <= 1'b1;
                     end
 
                     ST_SETDEBUG_ADDR: begin
-                        addr_debug_o <= uart_data[7:0];
+                        addr_debug_o <= uart_data_s[7:0];
                     end
-
 
                     default: begin
                         // Nothing

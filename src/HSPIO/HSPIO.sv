@@ -3,12 +3,12 @@ module HSPIO (
     input  logic rst_ni,
 
     // Registers
-    input  logic        transfer_data_out,
-    input  logic [7:0]  hspio_add_start,
-    input  logic [7:0]  hspio_add_end,
-    input  logic [63:0] data_in1,
-    input  logic [63:0] data_in2,
-    output logic [7:0]  data_addr,
+    input  logic        transfer_data_out_i,
+    input  logic [7:0]  hspio_add_start_i,
+    input  logic [7:0]  hspio_add_end_i,
+    input  logic [63:0] data_in1_i,
+    input  logic [63:0] data_in2_i,
+    output logic [7:0]  data_addr_o,
     output logic        data_read_o,
     output logic        sram_buffer_sel_o,
 
@@ -40,9 +40,11 @@ module HSPIO (
     logic [63:0] data_in_sync2_r;
     logic active_buffer_sel;
 
-    // Addr start synchronizers
+    // Addr start/end synchronizers
     logic [7:0] hspio_add_start_sync1;
     logic [7:0] hspio_add_start_sync;
+    logic [7:0] hspio_add_end_sync1;
+    logic [7:0] hspio_add_end_sync;
 
     // --------------------------------------------------
     // CDC synchronizers
@@ -63,20 +65,27 @@ module HSPIO (
             hspio_add_start_sync1 <= 8'h00;
             hspio_add_start_sync  <= 8'h00;
 
+            hspio_add_end_sync1 <= 8'h00;
+            hspio_add_end_sync  <= 8'h00;
+
         end else begin
             // Double synchronizer for transfer_data
-            transfer_data_out_sync1 <= transfer_data_out;
+            transfer_data_out_sync1 <= transfer_data_out_i;
             transfer_data_out_sync  <= transfer_data_out_sync1;
 
             // Double synchronizer for data_in
-            data_in_sync1    <= data_in1;
+            data_in_sync1    <= data_in1_i;
             data_in_sync1_r  <= data_in_sync1;
 
-            data_in_sync2    <= data_in2;
+            data_in_sync2    <= data_in2_i;
             data_in_sync2_r  <= data_in_sync2;
 
-            hspio_add_start_sync1 <= hspio_add_start;
+            hspio_add_start_sync1 <= hspio_add_start_i;
             hspio_add_start_sync  <= hspio_add_start_sync1;
+        
+            hspio_add_end_sync1 <= hspio_add_end_i;
+            hspio_add_end_sync  <= hspio_add_end_sync1;
+        
         end
     end
 
@@ -91,7 +100,7 @@ module HSPIO (
     always_ff @(posedge clk_in1 or negedge rst_ni) begin
         if (!rst_ni) begin
             bit_counter       <= 6'd0;
-            data_addr         <= 8'd0;
+            data_addr_o         <= 8'd0;
             gpio_o            <= 4'd0;
             data_read_o       <= 1'b0;
 
@@ -114,7 +123,7 @@ module HSPIO (
                 if (!transfer_started) begin
                     active_buffer_sel <= 1'b0;
                     sram_buffer_sel_o <= 1'b0;
-                    data_addr <= hspio_add_start_sync;
+                    data_addr_o <= hspio_add_start_sync;
 
                     if (bit_counter == 6'd5) begin
 
@@ -159,22 +168,22 @@ module HSPIO (
 
                         
                         // Switch buffers after transmitting all 16 bits.
-                        if ((hspio_add_end == 8'h00) ||
-                            (data_addr < hspio_add_end)) begin
+                        if ((hspio_add_end_sync == 8'h00) ||
+                            (data_addr_o < hspio_add_end_sync)) begin
 
                             active_buffer_sel <= ~active_buffer_sel;
 
                         end                     // Address wrapping if end address is 0x00.
 
-                        if (8'h00 == hspio_add_end &&
-                            data_addr == hspio_add_end) begin
+                        if (8'h00 == hspio_add_end_sync &&
+                            data_addr_o == hspio_add_end_sync) begin
 
-                            data_addr <= hspio_add_start_sync;
+                            data_addr_o <= hspio_add_start_sync;
 
                         end
 
                         // Stop at the configured end address.
-                        else if (data_addr >= hspio_add_end) begin
+                        else if (data_addr_o >= hspio_add_end_sync) begin
                             transfer_stopped <= 1'b1;
                         end else begin
                             bit_counter <= 6'd0;
@@ -182,7 +191,7 @@ module HSPIO (
 
                     // IMPORTANT: Keep this condition!
                     end else if (bit_counter == 6'd0) begin
-                        data_addr   <= data_addr + 8'd4;
+                        data_addr_o   <= data_addr_o + 8'd4;
                         bit_counter <= bit_counter + 1'b1;
                     end else if (bit_counter < 6'd4) begin
 
@@ -201,7 +210,7 @@ module HSPIO (
             end else begin
 
                 // Reset the startup sequence when transfer is disabled.
-                data_addr        <= hspio_add_start_sync;
+                data_addr_o        <= hspio_add_start_sync;
                 bit_counter      <= 6'd0;
                 data_read_o      <= 1'b0;
                 startup_counter  <= 3'd0;
