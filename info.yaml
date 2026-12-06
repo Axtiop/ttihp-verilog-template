@@ -30,7 +30,7 @@ project:
     - "error_injection.sv"
     - "debug_interface.sv"
     - "top.sv"
-    - "axtiop.sv"
+ 
     - "top_wrapper.sv"
 
 # The pinout of your project. Leave unused pins blank. DO NOT delete or add any pins.

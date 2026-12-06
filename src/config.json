@@ -119,23 +119,10 @@
         "top.uFSM.u_dmem.u_sram": { "location": [3.36, 240],  "orientation": "N" },
         "top.uFSM.u_CONTROL_HSPIO.u_SRAM_HSPIO.HSPIO_sram": { "location": [3.36, 450],  "orientation": "N" }
       }
-    },
-    "axtiop": {
-    "instances": {
-      "axtiop": {
-        "location": [600, 10],
-        "orientation": "N"
-      }
-    },
-    "gds": ["dir::../macros/axtiop.gds"],
-    "lef": ["dir::../macros/axtiop.lef"]
-  }
+    }
   },
   "ERROR_ON_KLAYOUT_DRC": 0,
-  "IGNORE_DISCONNECTED_MODULES": [
-  "axtiop", "axtiop"
-  ],
-  "ERROR_ON_DISCONNECTED_PINS": false,
+  
 
 
 

@@ -49,7 +49,7 @@ module tt_um_example (
     );
 
   // artwork logo
-  (* keep *)
-  axtiop axtiop();
+  //(* keep *)
+  //axtiop axtiop();
 
 endmodule
